@@ -3,6 +3,7 @@ import { parse, type Katarite, type SpanTime, type Speech } from "@yomiscript/co
 import type { Engine } from "./engine.ts";
 import { plan, SR, type PlannedSection } from "./plan.ts";
 import { join } from "./render.ts";
+import { resolveVoice } from "./voices.ts";
 
 /** audio samples per duration step of Kokoro's predictor (24 kHz, 2 frames of 300 samples) */
 export const SAMPLES_PER_STEP = 600;
@@ -25,7 +26,11 @@ function spanTimes(sec: PlannedSection, dur: number[], offset: number): SpanTime
 }
 
 export interface KokoroOptions {
-  /** a voice (e.g. jm_kumo, or a blend a+b@0.3) for every section instead of each language's default */
+  /** a Kokoro voice, blend (a+b@0.3), or character preset id (e.g. "detective") for every section instead of each language's default */
+  voice?: string;
+}
+export interface KokoroSpeakOptions {
+  /** override the voice for this utterance (Kokoro voice, blend, or character preset id) */
   voice?: string;
 }
 export class KokoroKatarite implements Katarite {
@@ -37,13 +42,14 @@ export class KokoroKatarite implements Katarite {
     this.E = engine;
     this.voice = options.voice;
   }
-  async speak(ys: string): Promise<Speech> {
+  async speak(ys: string, options: KokoroSpeakOptions = {}): Promise<Speech> {
     const P = plan(ys),
       audio: Float32Array[] = [],
       times: SpanTime[] = [];
+    const voice = options.voice ?? this.voice;
     let offset = 0;
     for (const sec of P) {
-      if (this.voice) sec.voice = this.voice;
+      if (voice) sec.voice = resolveVoice(voice, sec.lang);
       const r = await this.E.synthSection(sec);
       audio.push(r.audio);
       times.push(...spanTimes(sec, r.dur, offset)); // several sections: approximate, join() trims and adds a gap
