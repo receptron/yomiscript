@@ -12,13 +12,21 @@ export interface Ort {
   InferenceSession: { create(model: Uint8Array | ArrayBuffer, options?: InferenceSession.SessionOptions): Promise<InferenceSession> };
   Tensor: new (type: "float32" | "int64", data: Float32Array | BigInt64Array, dims: readonly number[]) => Tensor;
 }
+export type ModelPart = "enc" | "f0n" | "dec";
 export interface EngineOptions {
   /** model file suffix per part: {} = fp32 (identical to the original Kokoro), W16 = fp16 weights */
-  suffix?: Partial<Record<"enc" | "f0n" | "dec", string>>;
-  executionProviders?: string[];
+  suffix?: Partial<Record<ModelPart, string>>;
+  /** execution providers for all parts, or per part (e.g. { enc: ["wasm"], f0n: ["wasm"], dec: ["webgpu", "wasm"] }) */
+  executionProviders?: string[] | Partial<Record<ModelPart, string[]>>;
 }
 export const FP32 = {},
   W16 = { enc: "_w16", f0n: "_w16", dec: "_w16" };
+/** Recommended browser WebGPU split: enc/f0n stay on WASM (LSTM/shape ops), dec runs on WebGPU with WASM fallback (~8x faster than WASM-only). */
+export const WEBGPU_DEC: Readonly<Record<ModelPart, string[]>> = {
+  enc: ["wasm"],
+  f0n: ["wasm"],
+  dec: ["webgpu", "wasm"],
+};
 /** pitch: "values" renders the YomiScript's <f0:…> values; "engine" keeps Kokoro's own F0 (the original's audio) */
 export type PitchMode = "values" | "engine";
 export interface Prediction {
@@ -46,8 +54,10 @@ export class Engine {
   }
   async init(opts: EngineOptions = {}): Promise<this> {
     const sf = opts.suffix ?? {},
-      executionProviders = opts.executionProviders ?? ["wasm"];
-    const mk = async (n: "enc" | "f0n" | "dec") => this.ort.InferenceSession.create(await this.load(`models/${n}${sf[n] ?? ""}.onnx`), { executionProviders });
+      ep = opts.executionProviders;
+    const providersOf = (n: ModelPart): string[] => (Array.isArray(ep) ? ep : ep?.[n]) ?? ["wasm"];
+    const mk = async (n: ModelPart) =>
+      this.ort.InferenceSession.create(await this.load(`models/${n}${sf[n] ?? ""}.onnx`), { executionProviders: providersOf(n) });
     [this.enc, this.f0n, this.dec] = [await mk("enc"), await mk("f0n"), await mk("dec")];
     return this;
   }
