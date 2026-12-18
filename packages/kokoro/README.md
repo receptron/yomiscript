@@ -18,3 +18,7 @@ Models: `models/{enc,f0n,dec}[_w16].onnx` and `voices/<voice>.bin` in one direct
 [receptron/yomiscript-kokoro](https://huggingface.co/receptron/yomiscript-kokoro) (`KOKORO_MODELS_URL`; made by
 `demo/ys_web/export_split.py`, `exact_stft.py` and `quant.py`). `onnxruntime-node` is an optional peer dependency: install it
 for `./node`; in the browser, pass onnxruntime-web to `Engine`.
+
+## Timing without rendering
+
+Use `wordTimes(section, steps, parse(ys).texts, offsetSeconds)` for the original tagged words of a planned section. Supply the final duration steps used for playback. Each result has span, text, start and end in seconds. The optional offset defaults to zero. Untagged text has no word cues.
