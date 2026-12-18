@@ -8,7 +8,19 @@ import { resolveVoice } from "./voices.ts";
 /** audio samples per duration step of Kokoro's predictor (24 kHz, 2 frames of 300 samples) */
 export const SAMPLES_PER_STEP = 600;
 
-function spanTimes(sec: PlannedSection, dur: number[], offset: number): SpanTime[] {
+/** Times in seconds of the original <t:…> words, from the exact steps used
+ * to render a section. No inference or waveform is needed. */
+export function wordTimes(sec: PlannedSection, dur: readonly number[], texts: readonly string[], offset = 0) {
+  if (!Number.isFinite(offset) || offset < 0 || dur.length !== sec.uid.length || dur.some((d) => !Number.isSafeInteger(d) || d < 0))
+    throw new RangeError("Invalid duration steps or offset");
+  return spanTimes(sec, dur, offset).map((time) => {
+    const text = texts.at(time.span);
+    if (text === undefined) throw new RangeError("Missing original text");
+    return { ...time, text };
+  });
+}
+
+function spanTimes(sec: PlannedSection, dur: readonly number[], offset: number): SpanTime[] {
   // a unit lasts as long as its ids; a span from its first unit's start to its last unit's end
   const T = new Map<number, SpanTime>();
   let t = offset;
